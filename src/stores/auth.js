@@ -38,9 +38,9 @@ export const useAuthStore = defineStore('auth', () => {
     usuario.value = await authApi.login(email, senha)
   }
 
+  /** Só cria a conta: a pessoa entra depois, pela tela de login. */
   async function cadastrar(dados) {
     await authApi.cadastrar(dados)
-    await entrar(dados.email, dados.senha)
   }
 
   async function sair() {

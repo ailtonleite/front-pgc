@@ -19,7 +19,10 @@ import CardMinhaVaga from '@/components/mapa/CardMinhaVaga.vue'
 import CardsTotais from '@/components/mapa/CardsTotais.vue'
 import DetalheVagaDialog from '@/components/mapa/DetalheVagaDialog.vue'
 import LegendaStatus from '@/components/mapa/LegendaStatus.vue'
-import MapaVagas from '@/components/mapa/MapaVagas.vue'
+import PainelCameraMapa from '@/components/mapa/PainelCameraMapa.vue'
+
+/** Valor da aba que mostra todas as câmeras (não colide com os ids, que são UUIDs). */
+const TODAS = 'todas'
 
 const route = useRoute()
 const { eAdmin, eMotorista } = storeToRefs(useAuthStore())
@@ -44,12 +47,15 @@ const dialogoAberto = ref(false)
 const mostrarImagem = ref(false)
 
 const idsCameras = computed(() => Object.keys(vagasPorCamera.value))
+const temVariasCameras = computed(() => idsCameras.value.length > 1)
 
 // Lida da store, para o diálogo acompanhar as mudanças de status em tempo real
 const vagaSelecionada = computed(() => vagasPorId.value[vagaSelecionadaId.value] ?? null)
 
+// Com mais de uma câmera, abre na visão geral ("Todas")
 watch(idsCameras, (ids) => {
-  if (!ids.includes(cameraAtiva.value)) cameraAtiva.value = ids[0] ?? null
+  const valida = cameraAtiva.value === TODAS ? ids.length > 1 : ids.includes(cameraAtiva.value)
+  if (!valida) cameraAtiva.value = ids.length > 1 ? TODAS : ids[0] ?? null
 })
 
 /** O motorista não acessa `GET /cameras`, então as abas ficam numeradas (ver seção 12). */
@@ -87,28 +93,35 @@ async function carregar(id) {
 watch(estacionamentoId, carregar, { immediate: true })
 onUnmounted(() => ocupacaoStore.limpar())
 
-// Imagens das câmeras (somente admin), buscadas sob demanda para a aba aberta.
+// Imagens das câmeras (somente admin), buscadas sob demanda para as câmeras visíveis.
 // O escopo é filho do componente: é encerrado (e as URLs liberadas) ao sair da tela.
 const escopoFrames = effectScope()
 const frames = reactive({})
 
-/** Só a aba visível, com a imagem ligada e a câmera em monitoramento, é atualizada. */
+/** Câmeras na tela: a da aba aberta, ou todas na aba "Todas". */
+const camerasVisiveis = computed(() => {
+  if (cameraAtiva.value === TODAS) return idsCameras.value
+  return cameraAtiva.value ? [cameraAtiva.value] : []
+})
+
+/** Só as câmeras visíveis, com a imagem ligada e em monitoramento, são atualizadas. */
 function intervaloImagem(cameraId) {
-  const visivel = mostrarImagem.value && cameraAtiva.value === cameraId
+  const visivel = mostrarImagem.value && camerasVisiveis.value.includes(cameraId)
   return visivel && camerasMonitoradas.value.has(cameraId) ? INTERVALO_IMAGEM_MS : null
 }
 
-watch([mostrarImagem, cameraAtiva], ([mostrar, cameraId]) => {
-  if (mostrar && cameraId && !frames[cameraId]) {
+watch([mostrarImagem, camerasVisiveis], ([mostrar, ids]) => {
+  if (!mostrar) return
+  for (const cameraId of ids) {
+    if (frames[cameraId]) continue
     frames[cameraId] = escopoFrames.run(() =>
       useFrameCamera(cameraId, { atualizarACada: () => intervaloImagem(cameraId) }),
     )
   }
 })
 
-function fundo(cameraId) {
-  const frame = mostrarImagem.value ? frames[cameraId] : null
-  return frame?.url ? frame : null
+function frame(cameraId) {
+  return mostrarImagem.value ? frames[cameraId] ?? null : null
 }
 
 function abrirVaga(vaga) {
@@ -165,39 +178,33 @@ async function encerrar() {
 
     <v-card v-else>
       <v-tabs v-model="cameraAtiva" color="primary" show-arrows>
+        <v-tab v-if="temVariasCameras" :value="TODAS" prepend-icon="mdi-view-grid-outline">Todas</v-tab>
         <v-tab v-for="(cameraId, indice) in idsCameras" :key="cameraId" :value="cameraId">
           {{ nomeCamera(cameraId, indice) }}
         </v-tab>
       </v-tabs>
       <v-divider />
       <v-window v-model="cameraAtiva">
+        <!-- Todas as câmeras lado a lado: cada uma tem seu próprio sistema de coordenadas -->
+        <v-window-item v-if="temVariasCameras" :value="TODAS">
+          <v-row class="pa-4">
+            <v-col v-for="(cameraId, indice) in idsCameras" :key="cameraId" cols="12" md="6">
+              <PainelCameraMapa
+                :vagas="vagasPorCamera[cameraId]"
+                :frame="frame(cameraId)"
+                :vaga-destacada="vagaDaSessao"
+                :titulo="nomeCamera(cameraId, indice)"
+                @selecionar="abrirVaga"
+              />
+            </v-col>
+          </v-row>
+        </v-window-item>
         <v-window-item v-for="cameraId in idsCameras" :key="cameraId" :value="cameraId">
           <div class="pa-4">
-            <v-progress-linear
-              v-if="mostrarImagem && frames[cameraId]?.carregando && !frames[cameraId]?.url"
-              indeterminate
-              color="primary"
-              class="mb-2"
-            />
-            <v-alert
-              v-if="mostrarImagem && frames[cameraId]?.erro"
-              type="warning"
-              variant="tonal"
-              density="compact"
-              class="mb-2"
-            >
-              {{ frames[cameraId].erro }}
-              <template #append>
-                <v-btn variant="text" size="small" @click="frames[cameraId].recarregar()">Tentar novamente</v-btn>
-              </template>
-            </v-alert>
-            <MapaVagas
+            <PainelCameraMapa
               :vagas="vagasPorCamera[cameraId]"
-              :url-fundo="fundo(cameraId)?.url ?? null"
-              :largura="fundo(cameraId)?.largura ?? null"
-              :altura="fundo(cameraId)?.altura ?? null"
+              :frame="frame(cameraId)"
               :vaga-destacada="vagaDaSessao"
-              interativo
               @selecionar="abrirVaga"
             />
           </div>

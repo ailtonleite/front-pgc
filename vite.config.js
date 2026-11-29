@@ -43,5 +43,9 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    include: ['tests/**/*.spec.js'],
+    setupFiles: ['tests/setup.js'],
+    // O Vuetify importa `.css` nos componentes: processado pelo Vite (e descartado), não pelo Node
+    server: { deps: { inline: ['vuetify'] } },
   },
 })

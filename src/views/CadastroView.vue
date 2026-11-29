@@ -1,6 +1,6 @@
 <script setup>
 /**
- * Cadastro de motorista (UC04), seguido de login automático.
+ * Cadastro de motorista (UC04). Depois de criar a conta, leva ao login com o e-mail preenchido.
  */
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -37,13 +37,16 @@ async function cadastrar() {
   if (!valid) return
   enviando.value = true
   try {
+    const emailCadastrado = email.value.trim()
     await authStore.cadastrar({
       nome: nome.value.trim(),
-      email: email.value.trim(),
+      email: emailCadastrado,
       senha: senha.value,
       placa: formatarPlaca(placa.value) || null,
     })
-    await router.replace('/')
+    // O login é exigido em seguida. O e-mail vai no estado da navegação (não na URL),
+    // para preencher o campo sem ficar no histórico do navegador.
+    await router.replace({ name: 'login', state: { contaCriada: true, email: emailCadastrado } })
   } catch {
     // Erro já mostrado pelo interceptador (ex.: e-mail já cadastrado)
   } finally {

@@ -9,8 +9,9 @@ import { useAuthStore } from '@/stores/auth'
 import { useNotificacaoStore } from '@/stores/notificacao'
 import { PAPEIS } from '@/utils/constantes'
 
-// Views carregadas sob demanda: as telas de admin e o Chart.js só são baixados por quem usa
-const routes = [
+// Views carregadas sob demanda: as telas de admin e o Chart.js só são baixados por quem usa.
+// Exportadas, com a guarda, para os testes montarem um router com histórico em memória.
+export const routes = [
   {
     path: '/login',
     name: 'login',
@@ -71,13 +72,8 @@ const routes = [
   },
 ]
 
-const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
-  routes,
-  scrollBehavior: (_to, _from, posicaoSalva) => posicaoSalva ?? { top: 0 },
-})
-
-router.beforeEach(async (to) => {
+/** Guarda global: login, rotas públicas e perfil exigido por `meta.papel`. */
+export async function guarda(to) {
   const authStore = useAuthStore()
 
   // 1. Só faz a requisição na primeira navegação
@@ -100,6 +96,14 @@ router.beforeEach(async (to) => {
   }
 
   return true
+}
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes,
+  scrollBehavior: (_to, _from, posicaoSalva) => posicaoSalva ?? { top: 0 },
 })
+
+router.beforeEach(guarda)
 
 export default router

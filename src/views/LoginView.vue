@@ -12,11 +12,16 @@ const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
-const email = ref('')
+// Vindo do cadastro: o e-mail chega no estado da navegação (ver `CadastroView`)
+const vindoDoCadastro = Boolean(window.history.state?.contaCriada)
+const emailCadastrado = vindoDoCadastro ? String(window.history.state.email ?? '') : ''
+
+const email = ref(emailCadastrado)
 const senha = ref('')
 const senhaVisivel = ref(false)
 const enviando = ref(false)
 const erro = ref('')
+const contaCriada = ref(vindoDoCadastro)
 
 /** Só aceita caminhos internos, para o `redirect` não levar a outro site. */
 function destino() {
@@ -28,6 +33,7 @@ function destino() {
 
 async function entrar() {
   erro.value = ''
+  contaCriada.value = false
   enviando.value = true
   try {
     await authStore.entrar(email.value.trim(), senha.value)
@@ -52,17 +58,29 @@ async function entrar() {
       </v-card-item>
       <v-form @submit.prevent="entrar">
         <v-card-text>
+          <v-alert
+            v-if="contaCriada"
+            type="success"
+            variant="tonal"
+            density="compact"
+            role="status"
+            class="mb-4"
+          >
+            Conta criada! Entre com seu e-mail e senha.
+          </v-alert>
           <v-text-field
             v-model="email"
             label="E-mail"
             type="email"
             autocomplete="username"
             prepend-inner-icon="mdi-email-outline"
-            autofocus
+            :autofocus="!emailCadastrado"
           />
+          <!-- Com o e-mail já preenchido pelo cadastro, o foco vai direto para a senha -->
           <v-text-field
             v-model="senha"
             label="Senha"
+            :autofocus="Boolean(emailCadastrado)"
             :type="senhaVisivel ? 'text' : 'password'"
             autocomplete="current-password"
             prepend-inner-icon="mdi-lock-outline"
